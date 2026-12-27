@@ -1,9 +1,12 @@
 <?php
 
 use App\Webhooks\Signature;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 
+use function Pest\Laravel\artisan;
 use function Pest\Laravel\call;
+use function Pest\Laravel\travel;
 
 /**
  * @param  array<string, mixed>  $changes
@@ -38,4 +41,24 @@ function sendOrder(array|string $order, ?int $timestamp = null, ?string $signatu
         'HTTP_X_WEBHOOK_TIMESTAMP' => (string) $timestamp,
         'HTTP_X_WEBHOOK_SIGNATURE' => $signature ?? app(Signature::class)->sign($body, $timestamp),
     ], content: $body);
+}
+
+/**
+ * Runs the jobs that are ready now.
+ */
+function work(): void
+{
+    artisan('queue:work', ['--stop-when-empty' => true, '--sleep' => 0])->assertSuccessful();
+}
+
+/**
+ * Runs all jobs until the end. The clock moves forward, so nobody waits for the delays.
+ */
+function workUntilDone(): void
+{
+    for ($i = 0; DB::table('jobs')->exists(); $i++) {
+        expect($i)->toBeLessThan(100);
+        work();
+        travel(1)->hours();
+    }
 }

@@ -48,3 +48,18 @@ it('does not know the result when the ERP gets the order and never answers', fun
 
     expect(app(ErpClient::class)->createOrder(orderPayload())->outcome)->toBe(DeliveryOutcome::Unclear);
 });
+
+it('asks the ERP if it has the order', function (mixed $body, int $status, DeliveryOutcome $outcome) {
+    Http::fake(['http://erp:9000/orders?reference=A-1001' => Http::response($body, $status)]);
+
+    expect(app(ErpClient::class)->findOrder('A-1001')->outcome)->toBe($outcome);
+})->with([
+    'one' => [[['id' => 'ERP-1', 'reference' => 'A-1001']], 200, DeliveryOutcome::Delivered],
+    'none' => [[], 200, DeliveryOutcome::NotFound],
+    'two' => [[['id' => 'ERP-1', 'reference' => 'A-1001'], ['id' => 'ERP-2', 'reference' => 'A-1001']], 200, DeliveryOutcome::Repeated],
+    'only other orders' => [[['id' => 'ERP-1', 'reference' => 'B-1']], 200, DeliveryOutcome::Unavailable],
+    'not a list' => [['message' => 'OK'], 200, DeliveryOutcome::Unavailable],
+    'broken body' => ['[', 200, DeliveryOutcome::Unavailable],
+    'address not found' => [[], 404, DeliveryOutcome::Unavailable],
+    'error' => [[], 500, DeliveryOutcome::Unavailable],
+]);

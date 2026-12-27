@@ -5,6 +5,7 @@ namespace App\Erp;
 use App\Enums\DeliveryOutcome;
 use GuzzleHttp\Exception\ConnectException;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
@@ -20,12 +21,7 @@ final readonly class ErpClient
         unset($order['order_id']);
 
         try {
-            $response = Http::baseUrl(config()->string('erp.url'))
-                ->connectTimeout(config()->integer('erp.connect_timeout'))
-                ->timeout(config()->integer('erp.timeout'))
-                ->withoutRedirecting()
-                ->acceptJson()
-                ->post('/orders', $order);
+            $response = $this->http()->post('/orders', $order);
         } catch (ConnectionException $e) {
             return $this->fromConnectionError($e);
         } catch (RequestException $e) {
@@ -34,6 +30,55 @@ final readonly class ErpClient
         }
 
         return $this->fromResponse($response);
+    }
+
+    /**
+     * Asks the ERP if it has the order. Any answer that is not a clear list means "ask again later".
+     */
+    public function findOrder(string $reference): DeliveryResult
+    {
+        try {
+            $response = $this->http()->get('/orders', ['reference' => $reference]);
+        } catch (ConnectionException) {
+            return new DeliveryResult(DeliveryOutcome::Unavailable, 'Could not ask the ERP if it has the order.');
+        } catch (RequestException $e) {
+            $response = $e->response;
+        }
+
+        $orders = $response->json();
+
+        if (! $response->ok() || ! is_array($orders) || ! array_is_list($orders)) {
+            return new DeliveryResult(
+                DeliveryOutcome::Unavailable,
+                "Could not ask the ERP if it has the order: HTTP {$response->status()}.",
+                $response->status(),
+                retryAfter: $this->retryAfter($response),
+            );
+        }
+
+        // The ERP could ignore the filter and send other orders, so the reference is compared again.
+        $ids = collect($orders)->where('reference', $reference)->pluck('id')->filter(fn (mixed $id) => is_string($id))->values();
+
+        return match (true) {
+            $orders === [] => new DeliveryResult(DeliveryOutcome::NotFound, 'The ERP does not have the order.', 200),
+            $ids->count() === 1 => new DeliveryResult(DeliveryOutcome::Delivered, 'The ERP already had the order.', 200, $ids->first()),
+            $ids->count() > 1 => new DeliveryResult(DeliveryOutcome::Repeated, "The ERP has the order {$ids->count()} times: {$ids->implode(', ')}.", 200),
+            default => new DeliveryResult(DeliveryOutcome::Unavailable, 'The ERP sent a list without this order.', 200),
+        };
+    }
+
+    private function http(): PendingRequest
+    {
+        return Http::baseUrl(config()->string('erp.url'))
+            ->connectTimeout(config()->integer('erp.connect_timeout'))
+            ->timeout(config()->integer('erp.timeout'))
+            ->withoutRedirecting()
+            ->acceptJson();
+    }
+
+    private function retryAfter(Response $response): int
+    {
+        return min(3600, max(0, (int) $response->header('Retry-After')));
     }
 
     private function fromConnectionError(ConnectionException $e): DeliveryResult
@@ -67,7 +112,7 @@ final readonly class ErpClient
             $outcome,
             is_string($reason) && $reason !== '' ? mb_substr($reason, 0, 500) : "The ERP answered HTTP {$status}.",
             $status,
-            retryAfter: min(3600, max(0, (int) $response->header('Retry-After'))),
+            retryAfter: $this->retryAfter($response),
         );
     }
 }
