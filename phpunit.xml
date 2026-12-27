@@ -25,6 +25,7 @@
         <env name="CACHE_STORE" value="array"/>
         <env name="DB_DATABASE" value="order_bridge_test"/>
         <env name="LOG_CHANNEL" value="null"/>
+        <env name="AI_URL" value=""/>
         <env name="STORE_WEBHOOK_SECRET" value="test-secret"/>
         <env name="SESSION_DRIVER" value="array"/>
     </php>

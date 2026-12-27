@@ -75,5 +75,11 @@ if ($sum !== $input['total_cents']) {
     $answer(422, ['message' => "The total is {$input['total_cents']}, but the items add up to {$sum}."]);
 }
 
+foreach ($input['items'] as $item) {
+    if ($item['sku'] !== strtoupper($item['sku'])) {
+        $answer(422, ['message' => "Unknown product {$item['sku']}. Did you mean ".strtoupper($item['sku']).'?']);
+    }
+}
+
 $db->prepare('INSERT INTO orders (reference) VALUES (?)')->execute([$input['reference']]);
 $finish(201, ['id' => 'ERP-'.$db->lastInsertId()]);

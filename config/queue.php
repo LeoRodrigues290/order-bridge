@@ -15,5 +15,15 @@ return [
             'retry_after' => 90,
             'after_commit' => false,
         ],
+
+        // Same table, other queue: a language model can take minutes to answer.
+        'ai' => [
+            'driver' => 'database',
+            'connection' => null,
+            'table' => 'jobs',
+            'queue' => 'ai',
+            'retry_after' => 180,
+            'after_commit' => false,
+        ],
     ],
 ];

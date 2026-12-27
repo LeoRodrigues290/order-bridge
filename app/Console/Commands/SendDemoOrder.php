@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Http;
 
 final class SendDemoOrder extends Command
 {
-    protected $signature = 'demo:send-order {id : Order number, for example A-1001} {--price=4990 : Unit price in cents} {--total= : Total in cents, to send a wrong one}';
+    protected $signature = 'demo:send-order {id : Order number, for example A-1001} {--price=4990 : Unit price in cents} {--total= : Total in cents, to send a wrong one} {--sku=CABLE-1M : Product code}';
 
     protected $description = 'Act as the store: send a signed order to this app';
 
@@ -21,7 +21,7 @@ final class SendDemoOrder extends Command
             'currency' => 'USD',
             'total_cents' => (int) ($this->option('total') ?? 2 * $price),
             'customer' => ['name' => 'Demo Customer', 'email' => 'customer@example.com'],
-            'items' => [['sku' => 'CABLE-1M', 'quantity' => 2, 'unit_price_cents' => $price]],
+            'items' => [['sku' => $this->option('sku'), 'quantity' => 2, 'unit_price_cents' => $price]],
         ], JSON_THROW_ON_ERROR);
         $timestamp = now()->getTimestamp();
 
