@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Process;
 // Real processes cannot see an open test transaction, so this test empties the tables instead.
 uses(DatabaseTruncation::class);
 
-afterEach(fn () => Order::truncate());
+afterEach(fn () => Order::query()->delete());
 
 /**
  * @param  list<array<string, mixed>>  $orders
