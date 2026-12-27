@@ -31,6 +31,26 @@ services:
     healthcheck:
       disable: true
 
+  # Asks the AI about refused orders. It has nothing to do when the AI is off.
+  ai-worker:
+    build: docker
+    command: php artisan queue:work ai --queue=ai --sleep=3
+    volumes:
+      - .:/app
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      disable: true
+
+  # Optional free model on this computer: docker compose --profile local-ai up -d
+  ollama:
+    image: ollama/ollama:0.40.26
+    profiles: [local-ai]
+    volumes:
+      - ollama:/root/.ollama
+
   erp:
     build: docker
     command: php -S 0.0.0.0:9000 simulators/erp.php
@@ -62,3 +82,4 @@ services:
 
 volumes:
   mysql:
+  ollama:

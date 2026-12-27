@@ -7,13 +7,21 @@ use Illuminate\Foundation\Http\FormRequest;
 final class ReceiveOrderRequest extends FormRequest
 {
     /**
+     * @return array<string, list<string>>
+     */
+    public function rules(): array
+    {
+        return self::orderRules();
+    }
+
+    /**
      * Fields that are not in this list are ignored: they are not saved and not compared.
      *
      * Prices are integers in cents. Numbers sent as text are refused, so "10" and 10 are never two versions of an order.
      *
      * @return array<string, list<string>>
      */
-    public function rules(): array
+    public static function orderRules(): array
     {
         return [
             'order_id' => ['required', 'string', 'max:64', 'regex:/\A[A-Za-z0-9._-]+\z/'],

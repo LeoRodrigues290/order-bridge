@@ -13,19 +13,20 @@ use Illuminate\Support\Facades\DB;
  * @property int $id
  * @property string $external_id
  * @property array<string, mixed> $payload
+ * @property array<string, mixed>|null $corrected_payload
  * @property string $payload_hash
  * @property OrderStatus $status
  * @property string|null $erp_id
  */
 final class Order extends Model
 {
-    protected $fillable = ['external_id', 'payload', 'payload_hash', 'status', 'erp_id'];
+    protected $fillable = ['external_id', 'payload', 'corrected_payload', 'payload_hash', 'status', 'erp_id'];
 
     protected $attributes = ['status' => 'pending'];
 
     protected function casts(): array
     {
-        return ['payload' => 'array', 'status' => OrderStatus::class];
+        return ['payload' => 'array', 'corrected_payload' => 'array', 'status' => OrderStatus::class];
     }
 
     /**
@@ -34,6 +35,22 @@ final class Order extends Model
     public function attempts(): HasMany
     {
         return $this->hasMany(DeliveryAttempt::class);
+    }
+
+    /**
+     * @return HasMany<Suggestion, $this>
+     */
+    public function suggestions(): HasMany
+    {
+        return $this->hasMany(Suggestion::class);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function payloadToSend(): array
+    {
+        return $this->corrected_payload ?? $this->payload;
     }
 
     /**

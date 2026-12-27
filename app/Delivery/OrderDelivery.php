@@ -2,11 +2,13 @@
 
 namespace App\Delivery;
 
+use App\Ai\FailureAnalyst;
 use App\Enums\AttemptType;
 use App\Enums\DeliveryOutcome;
 use App\Enums\OrderStatus;
 use App\Erp\DeliveryResult;
 use App\Erp\ErpClient;
+use App\Jobs\SuggestFix;
 use App\Models\DeliveryAttempt;
 use App\Models\Order;
 use Illuminate\Support\Facades\DB;
@@ -32,7 +34,7 @@ final readonly class OrderDelivery
         }
 
         return $this->finish($order, $attempt, match ($attempt->type) {
-            AttemptType::Send => $this->erp->createOrder($order->payload),
+            AttemptType::Send => $this->erp->createOrder($order->payloadToSend()),
             AttemptType::Check => $this->erp->findOrder($order->external_id),
         });
     }
@@ -74,7 +76,9 @@ final readonly class OrderDelivery
         $last = $order->attempts()->latest('id')->first();
 
         return match (true) {
-            $last === null, $last->outcome === DeliveryOutcome::NotFound => AttemptType::Send,
+            $last === null,
+            // A refused order comes back here only after a person approved a change.
+            in_array($last->outcome, [DeliveryOutcome::NotFound, DeliveryOutcome::Refused], true) => AttemptType::Send,
             $last->outcome === DeliveryOutcome::Unavailable => $last->type,
             default => AttemptType::Check,
         };
@@ -92,6 +96,10 @@ final readonly class OrderDelivery
                 'finished_at' => now(),
             ]);
             $order->update(['status' => $status, 'erp_id' => $result->erpId]);
+
+            if ($result->outcome === DeliveryOutcome::Refused && FailureAnalyst::isEnabled()) {
+                SuggestFix::dispatch($order->id, $attempt->id);
+            }
         }, attempts: 3);
 
         return $delay;
@@ -104,7 +112,9 @@ final readonly class OrderDelivery
     {
         /** @var list<int> $delays */
         $delays = config()->array('erp.retry_delays');
-        $sent = $order->attempts()->where('type', AttemptType::Send)->count();
+        // An approved change starts a new count.
+        $lastRefused = $order->attempts()->where('outcome', DeliveryOutcome::Refused)->max('id') ?? 0;
+        $sent = $order->attempts()->where('type', AttemptType::Send)->where('id', '>', $lastRefused)->count();
         $wait = fn (int $seconds): array => [OrderStatus::Pending, max($seconds, $result->retryAfter)];
 
         return match ($result->outcome) {
