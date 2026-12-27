@@ -38,6 +38,10 @@ jobs:
       # The same command as in the README, so this job also tests a fresh clone.
       - run: docker compose up -d --wait
       - run: curl --fail --silent --show-error --output /dev/null http://localhost:8000/up
+      - name: Send one order from the store to the ERP
+        run: |
+          docker compose exec -T app php artisan demo:send-order CI-1
+          timeout 30 sh -c 'until docker compose exec -T app php artisan orders:list | grep "CI-1.*delivered"; do sleep 1; done'
       - run: docker compose exec -T app composer test
       - if: failure()
         run: docker compose logs
