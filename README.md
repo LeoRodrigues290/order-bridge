@@ -4,7 +4,18 @@
 
 A service that receives orders from a store and sends them to an ERP without losing or repeating them. When a delivery fails, a person can see the reason and send it again.
 
-**Status: in development.** Today the service receives orders and sends them to a simulated ERP. If an answer is lost, it asks the ERP before it sends the order again. See the [plan](#plan).
+![The panel: a refused order, the reason, and a suggested change that waits for approval](docs/images/panel.png)
+
+```mermaid
+flowchart LR
+    Store -- signed webhook --> App[Order Bridge]
+    App -- order and job, one transaction --> DB[(MySQL)]
+    DB --> Worker
+    Worker -- "send, or ask first" --> ERP
+    Person -- approve or send again --> App
+```
+
+This is a demo project. The store and the ERP are simulated, and there is no customer data in this repository.
 
 ## Run it
 
@@ -12,9 +23,35 @@ You need Docker.
 
 ```sh
 docker compose up -d --wait
+docker compose exec app php artisan demo:start
 ```
 
-The first start installs the dependencies and creates the `.env` file. The app runs at `http://localhost:8000`. Use `APP_PORT` to change the port. `/up` returns 200 when the app and the database work.
+The first start installs the dependencies, builds the panel and creates the `.env` file. The second command creates two users and some orders. Then open `http://localhost:8000` and sign in with the password `demo-password`:
+
+- `operator@example.com` can send orders again and approve changes.
+- `viewer@example.com` can only see them.
+
+Use `APP_PORT` to change the port. `/up` returns 200 when the app and the database work.
+
+## Panel
+
+<img src="docs/images/panel-phone.png" alt="The same order on a phone" width="260" align="right">
+
+- **Stopped** has the orders that need a person. Each one shows the reason and the next step.
+- **Send again** never skips the check: if the ERP may have the order, the service asks the ERP first.
+- **Approve and send** changes only the version for the ERP. The order from the store stays the same.
+- The history of the order shows who did what, and the old and new values.
+- Two people cannot act on the same order at the same time. The second one gets a message.
+
+The demo works without an AI account, so the suggestion in the image is an example. The panel says so.
+
+Create a real user with a random password:
+
+```sh
+docker compose exec app php artisan user:create "Ana Silva" ana@example.com --role=operator
+```
+
+<br clear="right">
 
 ## Send an order
 
@@ -103,8 +140,9 @@ What the code does not leave to the model:
 - The simulated ERP has no login.
 - If the ERP creates an order after the service asked for it, the order can still be repeated. See [decision 0003](docs/decisions/0003-lost-erp-answer.md).
 - The AI was tested only with one small open model. See [the results](docs/ai-evaluation.md).
-- The service does not save who approved a suggestion. This comes with the login.
-- An order with `failed` or `needs_check` needs manual work. The panel is not ready yet.
+- An approval from the command line is saved without a name.
+- The panel has no screen to manage users or reset a password.
+- The Docker setup is for local use. There is no production deploy.
 
 ## Check the code
 
@@ -114,20 +152,16 @@ docker compose exec app composer lint
 docker compose exec app composer analyse
 ```
 
+The panel has tests in a real browser. You need Node.js 22 or newer, and the demo data:
+
+```sh
+npm ci
+npx playwright install chromium
+docker compose exec app php artisan demo:start
+npm test
+```
+
 The tests use a real MySQL, in a separate database. The concurrency tests start real PHP processes: 8 that send the same order at the same time, and 4 workers on one queue. The failure tests break a real copy of the simulated ERP, kill a worker during a request, and send orders through a random storm of failures.
-
-## Plan
-
-- [x] Project base
-- [x] Receive orders with a signed webhook, without duplicates
-- [x] Queue and delivery to a simulated ERP, with retries
-- [x] Tests that break the ERP on purpose
-- [ ] Login, roles and audit log
-- [ ] Failure panel, with a button to send again
-- [x] AI that suggests the cause and a fix, with human approval
-- [ ] Deploy to AWS
-
-The store and the ERP are simulated. There is no customer data in this repository.
 
 ## License
 
