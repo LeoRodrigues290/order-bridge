@@ -4,6 +4,11 @@ set -eu
 
 [ -f .env ] || cp .env.example .env
 composer install --no-interaction --no-progress
+if [ ! -f public/build/manifest.json ] \
+    || [ -n "$(find resources/panel package-lock.json vite.config.ts -newer public/build/manifest.json)" ]; then
+    npm ci --no-audit --no-fund
+    npm run build
+fi
 grep -q '^APP_KEY=.' .env || php artisan key:generate
 if ! grep -q '^STORE_WEBHOOK_SECRET=.' .env; then
     sed -i '/^STORE_WEBHOOK_SECRET=/d' .env
