@@ -2,7 +2,7 @@
 
 namespace App\Jobs;
 
-use App\Erp\ErpClient;
+use App\Delivery\OrderDelivery;
 use App\Models\Order;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -12,8 +12,8 @@ final class DeliverOrder implements ShouldQueue
 {
     use Queueable;
 
-    /** Protects against an error in this code. Normal retries are counted in delivery_attempts. */
-    public int $tries = 20;
+    /** Protects against an error in this code. The normal limits are in OrderDelivery and are lower. */
+    public int $tries = 50;
 
     /** Must be longer than the ERP timeout and shorter than "retry_after" in config/queue.php. */
     public int $timeout = 60;
@@ -22,16 +22,9 @@ final class DeliverOrder implements ShouldQueue
 
     public function __construct(public readonly int $orderId) {}
 
-    public function handle(ErpClient $erp): void
+    public function handle(OrderDelivery $delivery): void
     {
-        $order = Order::query()->findOrFail($this->orderId);
-        $attempt = $order->startAttempt();
-
-        if ($attempt === null) {
-            return;
-        }
-
-        $delay = $order->finishAttempt($attempt, $erp->createOrder($order->payload));
+        $delay = $delivery->runNextStep(Order::query()->findOrFail($this->orderId));
 
         if ($delay !== null) {
             $this->release($delay);
@@ -40,6 +33,10 @@ final class DeliverOrder implements ShouldQueue
 
     public function failed(?Throwable $e): void
     {
-        Order::query()->find($this->orderId)?->stopAfterError();
+        $order = Order::query()->find($this->orderId);
+
+        if ($order !== null) {
+            app(OrderDelivery::class)->stopAfterError($order);
+        }
     }
 }

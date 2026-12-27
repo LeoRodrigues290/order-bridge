@@ -4,7 +4,7 @@ namespace App\Enums;
 
 enum OrderStatus: string
 {
-    /** Waiting for the first attempt or for the next one. */
+    /** Waiting for the next step: send the order, or ask the ERP if it has the order. */
     case Pending = 'pending';
 
     case Delivered = 'delivered';
@@ -12,6 +12,6 @@ enum OrderStatus: string
     /** The ERP did not create the order. */
     case Failed = 'failed';
 
-    /** Nobody knows if the ERP created the order. Sending it again could create it twice. */
+    /** The service could not find out if the ERP has the order, or the ERP has it twice. A person must look. */
     case NeedsCheck = 'needs_check';
 }
