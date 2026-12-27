@@ -6,6 +6,7 @@ use App\Enums\OrderStatus;
 use App\Jobs\DeliverOrder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
@@ -17,12 +18,14 @@ use Illuminate\Support\Facades\DB;
  * @property string $payload_hash
  * @property OrderStatus $status
  * @property string|null $erp_id
+ * @property int $retried_after_attempt_id
+ * @property-read DeliveryAttempt|null $lastAttempt
  */
 final class Order extends Model
 {
     protected $fillable = ['external_id', 'payload', 'corrected_payload', 'payload_hash', 'status', 'erp_id'];
 
-    protected $attributes = ['status' => 'pending'];
+    protected $attributes = ['status' => 'pending', 'retried_after_attempt_id' => 0];
 
     protected function casts(): array
     {
@@ -35,6 +38,22 @@ final class Order extends Model
     public function attempts(): HasMany
     {
         return $this->hasMany(DeliveryAttempt::class);
+    }
+
+    /**
+     * @return HasOne<DeliveryAttempt, $this>
+     */
+    public function lastAttempt(): HasOne
+    {
+        return $this->hasOne(DeliveryAttempt::class)->latestOfMany();
+    }
+
+    /**
+     * @return HasMany<AuditEvent, $this>
+     */
+    public function auditEvents(): HasMany
+    {
+        return $this->hasMany(AuditEvent::class);
     }
 
     /**

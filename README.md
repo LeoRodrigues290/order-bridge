@@ -4,7 +4,18 @@
 
 A service that receives orders from a store and sends them to an ERP without losing or repeating them. When a delivery fails, a person can see the reason and send it again.
 
-**Status: in development.** Today the service receives orders and sends them to a simulated ERP. If an answer is lost, it asks the ERP before it sends the order again. See the [plan](#plan).
+![The panel: a refused order, the reason, and a suggested change that waits for approval](docs/images/panel.png)
+
+```mermaid
+flowchart LR
+    Store -- signed webhook --> App[Order Bridge]
+    App -- order and job, one transaction --> DB[(MySQL)]
+    DB --> Worker
+    Worker -- "send, or ask first" --> ERP
+    Person -- approve or send again --> App
+```
+
+This is a demo project. The store and the ERP are simulated, and there is no customer data in this repository.
 
 ## Run it
 
@@ -12,9 +23,35 @@ You need Docker.
 
 ```sh
 docker compose up -d --wait
+docker compose exec app php artisan demo:start
 ```
 
-The first start installs the dependencies and creates the `.env` file. The app runs at `http://localhost:8000`. Use `APP_PORT` to change the port. `/up` returns 200 when the app and the database work.
+The first start installs the dependencies, builds the panel and creates the `.env` file. The second command creates two users and some orders. Then open `http://localhost:8000` and sign in with the password `demo-password`:
+
+- `operator@example.com` can send orders again and approve changes.
+- `viewer@example.com` can only see them.
+
+Use `APP_PORT` to change the port. `/up` returns 200 when the app and the database work.
+
+## Panel
+
+<img src="docs/images/panel-phone.png" alt="The same order on a phone" width="260" align="right">
+
+- **Stopped** has the orders that need a person. Each one shows the reason and the next step.
+- **Send again** never skips the check: if the ERP may have the order, the service asks the ERP first.
+- **Approve and send** changes only the version for the ERP. The order from the store stays the same.
+- The history of the order shows who did what, and the old and new values.
+- Two people cannot act on the same order at the same time. The second one gets a message.
+
+The demo works without an AI account, so the suggestion in the image is an example. The panel says so.
+
+Create a real user with a random password:
+
+```sh
+docker compose exec app php artisan user:create "Ana Silva" ana@example.com --role=operator
+```
+
+<br clear="right">
 
 ## Send an order
 
@@ -76,31 +113,14 @@ The queue is in MySQL, in the same transaction as the order. [Why](docs/decision
 
 ## AI suggestions (optional)
 
-When the ERP refuses an order, a language model can explain the cause and suggest a change. A person must approve it. **The AI is off by default**, and orders work the same without it or when it is down.
+When the ERP refuses an order, an AI model can explain the cause and suggest a change. A person must approve it. **It is off by default**, and orders work the same without it or when it is down.
 
-You use your own AI account. Set these values in the `.env` file, then run `docker compose restart worker ai-worker`:
+Connect the AI that you use. Set these values in the `.env` file, then run `docker compose restart worker ai-worker`:
 
 ```sh
 AI_URL=    # any service with an OpenAI-compatible chat API
 AI_KEY=
 AI_MODEL=
-```
-
-To try it for free, run a model on your computer. The download is about 5 GB, and it needs no account or key:
-
-```sh
-docker compose --profile local-ai up -d
-docker compose exec ollama ollama pull qwen3:4b
-# in .env: AI_URL=http://ollama:11434/v1, AI_MODEL=qwen3:4b and AI_REASONING_EFFORT=none
-docker compose restart worker ai-worker
-```
-
-Send an order with a wrong total and review the suggestion:
-
-```sh
-docker compose exec app php artisan demo:send-order A-1005 --total=1
-docker compose exec app php artisan suggestions:review A-1005            # only shows it
-docker compose exec app php artisan suggestions:review A-1005 --approve  # or --reject
 ```
 
 What the code does not leave to the model:
@@ -110,20 +130,7 @@ What the code does not leave to the model:
 - The code calculates a new total from the items. A new product code or currency must be in the ERP message, and the change must fit the cause.
 - The original order is kept. Only the version sent to the ERP changes.
 
-### How good is it?
-
-`docker compose exec app php artisan ai:evaluate` runs the 24 cases in `evals/suggestions.json`. I wrote these cases for this project; they are not real customer errors. Results of `qwen3:4b` on 2026-12-27, in two runs:
-
-| | Run 1 | Run 2 |
-| --- | --- | --- |
-| Right cause | 20 of 24 | 19 of 24 |
-| Right change, or right to change nothing | 19 of 24 | 18 of 24 |
-| Answer blocked by the code | 3 | 3 |
-| Wrong change shown to a person | 1 | 1 |
-
-The wrong change was the same in both runs: the ERP gave three possible products and the model picked one. This is why a person must approve. The code blocked both cases that try to trick the model with instructions inside the ERP message.
-
-I improved the instructions with these same cases, so expect lower numbers with other errors. A small local model takes about 10 seconds for each answer on a laptop.
+`docker compose exec app php artisan ai:evaluate` measures the model that you connect, with 24 cases. See [docs/ai-evaluation.md](docs/ai-evaluation.md).
 
 ## Limits
 
@@ -132,9 +139,10 @@ I improved the instructions with these same cases, so expect lower numbers with 
 - The service does not check if the total is the sum of the items. The ERP does.
 - The simulated ERP has no login.
 - If the ERP creates an order after the service asked for it, the order can still be repeated. See [decision 0003](docs/decisions/0003-lost-erp-answer.md).
-- The AI was tested only with the local model above.
-- The service does not save who approved a suggestion. This comes with the login.
-- An order with `failed` or `needs_check` needs manual work. The panel is not ready yet.
+- The AI was tested only with one small open model. See [the results](docs/ai-evaluation.md).
+- An approval from the command line is saved without a name.
+- The panel has no screen to manage users or reset a password.
+- The Docker setup is for local use. There is no production deploy.
 
 ## Check the code
 
@@ -144,20 +152,16 @@ docker compose exec app composer lint
 docker compose exec app composer analyse
 ```
 
+The panel has tests in a real browser. You need Node.js 22 or newer, and the demo data:
+
+```sh
+npm ci
+npx playwright install chromium
+docker compose exec app php artisan demo:start
+npm test
+```
+
 The tests use a real MySQL, in a separate database. The concurrency tests start real PHP processes: 8 that send the same order at the same time, and 4 workers on one queue. The failure tests break a real copy of the simulated ERP, kill a worker during a request, and send orders through a random storm of failures.
-
-## Plan
-
-- [x] Project base
-- [x] Receive orders with a signed webhook, without duplicates
-- [x] Queue and delivery to a simulated ERP, with retries
-- [x] Tests that break the ERP on purpose
-- [ ] Login, roles and audit log
-- [ ] Failure panel, with a button to send again
-- [x] AI that suggests the cause and a fix, with human approval
-- [ ] Deploy to AWS
-
-The store and the ERP are simulated. There is no customer data in this repository.
 
 ## License
 
