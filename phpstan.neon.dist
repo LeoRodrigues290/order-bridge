@@ -6,3 +6,5 @@ parameters:
     paths:
         - app
         - bootstrap/app.php
+        - database
+        - routes
