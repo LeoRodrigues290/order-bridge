@@ -2,9 +2,9 @@
 
 [![CI](https://github.com/LeoRodrigues290/order-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/LeoRodrigues290/order-bridge/actions/workflows/ci.yml)
 
-A service that receives orders from a store and sends each one to an ERP exactly once. When a delivery fails, a person can see the reason and send it again.
+A service that receives orders from a store and sends them to an ERP without losing or repeating them. When a delivery fails, a person can see the reason and send it again.
 
-**Status: in development.** Today the service receives orders and sends them to a simulated ERP. When the result of a request is not clear, it stops and does not solve the case by itself yet. See the [plan](#plan).
+**Status: in development.** Today the service receives orders and sends them to a simulated ERP. If an answer is lost, it asks the ERP before it sends the order again. See the [plan](#plan).
 
 ## Run it
 
@@ -51,12 +51,14 @@ docker compose exec app php artisan orders:list
 
 | Status | Meaning |
 | --- | --- |
-| `pending` | Waiting for the first attempt or for the next one. |
+| `pending` | Waiting for the next step. |
 | `delivered` | The ERP created the order. |
-| `failed` | The ERP refused the order, or was not available in 5 attempts. The order is not in the ERP. |
-| `needs_check` | The answer was lost, so the ERP may have the order. The service does not send it again. |
+| `failed` | The ERP refused the order, or did not take it in 5 attempts. The order is not in the ERP. |
+| `needs_check` | The service could not find out if the ERP has the order, or the ERP has it twice. A person must look. |
 
-The service tries again only when the ERP did not take the order: no connection, HTTP 429 or HTTP 503. It waits 5 seconds, 30 seconds, 2 minutes and 10 minutes, or longer if the ERP asks for it with `Retry-After`.
+If the ERP did not take the order (no connection, HTTP 429 or HTTP 503), the service tries again. It waits 5 seconds, 30 seconds, 2 minutes and 10 minutes, or longer if the ERP asks for it with `Retry-After`.
+
+If the answer was lost (timeout, HTTP 500, worker killed), the ERP may have the order. The service waits 30 seconds and asks the ERP. It sends the order again only if the ERP does not have it. [Why](docs/decisions/0003-lost-erp-answer.md)
 
 Make the ERP fail and look at the result:
 
@@ -66,8 +68,8 @@ docker compose exec app php artisan demo:send-order A-1002             # deliver
 
 docker compose exec app php artisan demo:send-order A-1003 --total=1   # refused: wrong total
 
-docker compose exec app php artisan demo:break-erp 500
-docker compose exec app php artisan demo:send-order A-1004             # needs a check
+docker compose exec app php artisan demo:break-erp lost                 # creates the order, then answers HTTP 500
+docker compose exec app php artisan demo:send-order A-1004             # delivered after 30 seconds, once
 ```
 
 The queue is in MySQL, in the same transaction as the order. [Why](docs/decisions/0002-queue-in-mysql.md)
@@ -78,6 +80,7 @@ The queue is in MySQL, in the same transaction as the order. [Why](docs/decision
 - Fields that the service does not know are ignored. A change in one of them is not a conflict.
 - The service does not check if the total is the sum of the items. The ERP does.
 - The simulated ERP has no login.
+- If the ERP creates an order after the service asked for it, the order can still be repeated. See [decision 0003](docs/decisions/0003-lost-erp-answer.md).
 - An order with `failed` or `needs_check` needs manual work. The panel is not ready yet.
 
 ## Check the code
@@ -88,14 +91,14 @@ docker compose exec app composer lint
 docker compose exec app composer analyse
 ```
 
-The tests use a real MySQL, in a separate database. The concurrency tests start real PHP processes: 8 that send the same order at the same time, and 4 workers on one queue.
+The tests use a real MySQL, in a separate database. The concurrency tests start real PHP processes: 8 that send the same order at the same time, and 4 workers on one queue. The failure tests break a real copy of the simulated ERP, kill a worker during a request, and send orders through a random storm of failures.
 
 ## Plan
 
 - [x] Project base
 - [x] Receive orders with a signed webhook, without duplicates
 - [x] Queue and delivery to a simulated ERP, with retries
-- [ ] Tests that break the ERP on purpose
+- [x] Tests that break the ERP on purpose
 - [ ] Login, roles and audit log
 - [ ] Failure panel, with a button to send again
 - [ ] AI that suggests the cause and a fix, with human approval

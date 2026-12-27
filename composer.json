@@ -1,7 +1,7 @@
 {
     "name": "leorodrigues290/order-bridge",
     "type": "project",
-    "description": "Sends store orders to an ERP exactly once.",
+    "description": "Sends store orders to an ERP without losing or repeating them.",
     "license": "MIT",
     "require": {
         "php": "^8.4.1",
