@@ -1,9 +1,9 @@
 <?php
 
-use App\Ai\SuggestionReview;
 use App\Enums\OrderStatus;
 use App\Enums\SuggestionStatus;
 use App\Models\Order;
+use App\Panel\OrderActions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
@@ -95,9 +95,9 @@ it('accepts only one decision', function () {
     workAi();
     $suggestion = $order->suggestions()->sole();
 
-    app(SuggestionReview::class)->approve($order, $suggestion);
+    app(OrderActions::class)->approve($order, $suggestion, null);
 
-    expect(fn () => app(SuggestionReview::class)->approve($order, $suggestion))->toThrow(DomainException::class)
+    expect(fn () => app(OrderActions::class)->approve($order, $suggestion, null))->toThrow(DomainException::class)
         ->and(DB::table('jobs')->count())->toBe(1);
 });
 

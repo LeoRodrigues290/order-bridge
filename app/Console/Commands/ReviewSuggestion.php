@@ -2,9 +2,9 @@
 
 namespace App\Console\Commands;
 
-use App\Ai\SuggestionReview;
 use App\Enums\SuggestionStatus;
 use App\Models\Order;
+use App\Panel\OrderActions;
 use DomainException;
 use Illuminate\Console\Command;
 
@@ -14,7 +14,7 @@ final class ReviewSuggestion extends Command
 
     protected $description = 'Show what the AI suggests for a refused order, and approve or reject it';
 
-    public function handle(SuggestionReview $review): int
+    public function handle(OrderActions $actions): int
     {
         $order = Order::query()->where('external_id', $this->argument('order'))->first();
         $suggestion = $order?->suggestions()->where('status', SuggestionStatus::Pending)->latest('id')->first();
@@ -33,10 +33,10 @@ final class ReviewSuggestion extends Command
 
         try {
             if ($this->option('approve')) {
-                $review->approve($order, $suggestion);
+                $actions->approve($order, $suggestion, null);
                 $this->info('Approved. The order will be sent again.');
             } elseif ($this->option('reject')) {
-                $review->reject($order, $suggestion);
+                $actions->reject($order, $suggestion, null);
                 $this->info('Rejected. The order did not change.');
             }
         } catch (DomainException $e) {

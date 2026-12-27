@@ -77,7 +77,7 @@ final readonly class OrderDelivery
 
         return match (true) {
             $last === null,
-            // A refused order comes back here only after a person approved a change.
+            // A refused order comes back here only when a person tries again.
             in_array($last->outcome, [DeliveryOutcome::NotFound, DeliveryOutcome::Refused], true) => AttemptType::Send,
             $last->outcome === DeliveryOutcome::Unavailable => $last->type,
             default => AttemptType::Check,
@@ -112,9 +112,8 @@ final readonly class OrderDelivery
     {
         /** @var list<int> $delays */
         $delays = config()->array('erp.retry_delays');
-        // An approved change starts a new count.
-        $lastRefused = $order->attempts()->where('outcome', DeliveryOutcome::Refused)->max('id') ?? 0;
-        $sent = $order->attempts()->where('type', AttemptType::Send)->where('id', '>', $lastRefused)->count();
+        // When a person tries again, the count starts again.
+        $sent = $order->attempts()->where('type', AttemptType::Send)->where('id', '>', $order->retried_after_attempt_id)->count();
         $wait = fn (int $seconds): array => [OrderStatus::Pending, max($seconds, $result->retryAfter)];
 
         return match ($result->outcome) {
@@ -135,6 +134,6 @@ final readonly class OrderDelivery
     {
         $lastSend = $order->attempts()->where('type', AttemptType::Send)->max('id');
 
-        return $order->attempts()->where('id', '>', $lastSend)->count();
+        return $order->attempts()->where('id', '>', max($lastSend, $order->retried_after_attempt_id))->count();
     }
 }
