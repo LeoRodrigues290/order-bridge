@@ -1,3 +1,6 @@
+/** The live demo is not at the root of its domain. */
+export const BASE_PATH: string = import.meta.env.VITE_BASE_PATH ?? '';
+
 export type Group = 'stopped' | 'moving' | 'delivered';
 export type Status = 'pending' | 'delivered' | 'failed' | 'needs_check';
 export type Outcome = 'delivered' | 'unavailable' | 'refused' | 'not_found' | 'repeated' | 'unclear';
@@ -103,7 +106,7 @@ export async function api<T>(method: 'GET' | 'POST' | 'DELETE', path: string, bo
     if (!response.ok) {
         // The session ended while the panel was open. The first check of the session handles its own 401.
         if (response.status === 401 && path !== '/session') {
-            window.location.assign('/login');
+            window.location.assign(`${BASE_PATH}/login`);
         }
         throw new ApiError(errorMessage(response.status, data?.message), response.status);
     }
