@@ -4,6 +4,8 @@
 
 A service that receives orders from a store and sends them to an ERP without losing or repeating them. When a delivery fails, a person can see the reason and send it again.
 
+**[Try the live demo](https://leorodrigues290.github.io/order-bridge/)**. It is the real panel, with a server and an ERP simulated in your browser. To run the real service, see [Run it](#run-it).
+
 ![The panel: a refused order, the reason, and a suggested change that waits for approval](docs/images/panel.png)
 
 ```mermaid
@@ -142,7 +144,7 @@ What the code does not leave to the model:
 - The AI was tested only with one small open model. See [the results](docs/ai-evaluation.md).
 - An approval from the command line is saved without a name.
 - The panel has no screen to manage users or reset a password.
-- The Docker setup is for local use. There is no production deploy.
+- The Docker setup is for local use. There is no production deploy. The live demo has only the panel: its server is a small copy in [demo/server.ts](demo/server.ts).
 
 ## Check the code
 

@@ -1,0 +1,21 @@
+.demo-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem 1.5rem;
+    padding: 0.625rem clamp(1rem, 3vw, 2.5rem);
+    background: #cdf24b;
+    color: #10231d;
+    font-size: 0.9375rem;
+}
+
+.demo-note p {
+    margin: 0;
+}
+
+.demo-note a {
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+}

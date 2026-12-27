@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-quer
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
-import { api, ApiError, type User } from './api';
+import { api, ApiError, BASE_PATH, type User } from './api';
 import { Login } from './Login';
 import { Orders } from './Orders';
 import './panel.css';
@@ -33,7 +33,7 @@ function Panel() {
 createRoot(document.getElementById('panel')!).render(
     <StrictMode>
         <QueryClientProvider client={queryClient}>
-            <BrowserRouter>
+            <BrowserRouter basename={BASE_PATH}>
                 <Routes>
                     <Route path="/login" element={<Login />} />
                     <Route path="/orders/:number?" element={<Panel />} />

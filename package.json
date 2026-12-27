@@ -6,6 +6,8 @@
         "dev": "vite",
         "build": "tsc --noEmit && vite build",
         "typecheck": "tsc --noEmit",
+        "demo:build": "vite build --config demo/vite.config.ts",
+        "demo:test": "playwright test --config demo/playwright.config.ts",
         "test": "playwright test"
     },
     "dependencies": {
@@ -19,6 +21,7 @@
     "devDependencies": {
         "@axe-core/playwright": "^4.14.1",
         "@playwright/test": "^1.66.1",
+        "@types/node": "^26.6.12",
         "@types/react": "^19.3.4",
         "@types/react-dom": "^19.3.0",
         "@vitejs/plugin-react": "^6.4.0",
