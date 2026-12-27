@@ -1,0 +1,40 @@
+name: order-bridge
+
+services:
+  app:
+    build: docker
+    command: sh docker/start.sh
+    volumes:
+      - .:/app
+    ports:
+      - "127.0.0.1:${APP_PORT:-8000}:8000"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    healthcheck:
+      test: wget -q -O /dev/null http://localhost:8000/up
+      interval: 3s
+      timeout: 5s
+      retries: 5
+      start_period: 180s
+      start_interval: 2s
+
+  mysql:
+    image: mysql:8.4
+    # Local passwords only. The database port is not open outside Docker.
+    environment:
+      MYSQL_DATABASE: order_bridge
+      MYSQL_USER: order_bridge
+      MYSQL_PASSWORD: order_bridge
+      MYSQL_ROOT_PASSWORD: root
+    volumes:
+      - mysql:/var/lib/mysql
+      - ./docker/mysql/test-database.sql:/docker-entrypoint-initdb.d/test-database.sql:ro
+    healthcheck:
+      test: mysql -h 127.0.0.1 -uorder_bridge -porder_bridge -e 'select 1' order_bridge_test
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  mysql:
