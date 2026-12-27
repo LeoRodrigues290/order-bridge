@@ -19,6 +19,30 @@ services:
       start_period: 180s
       start_interval: 2s
 
+  worker:
+    build: docker
+    command: php artisan queue:work --sleep=1
+    volumes:
+      - .:/app
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      disable: true
+
+  erp:
+    build: docker
+    command: php -S 0.0.0.0:9000 simulators/erp.php
+    environment:
+      PHP_CLI_SERVER_WORKERS: 4
+    volumes:
+      - ./simulators:/app/simulators:ro
+    healthcheck:
+      test: wget -q -O /dev/null http://127.0.0.1:9000/orders
+      interval: 3s
+      retries: 10
+
   mysql:
     image: mysql:8.4
     # Local passwords only. The database port is not open outside Docker.
